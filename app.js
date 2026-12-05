@@ -14,6 +14,7 @@ const completionStatus = document.getElementById("completionStatus");
 
 let currentNumericSummaries = [];
 let currentParsedDataset = null;
+let savedRawDataset = null;
 
 datasetInput.addEventListener("change", handleFileSelection);
 columnSelect.addEventListener("change", handleColumnSelection);
@@ -79,6 +80,7 @@ async function analyzeFile(file) {
     const parsed = parseDelimitedText(rawText, file.name);
     const summaries = buildNumericSummaries(parsed.rows, parsed.headers);
 
+    savedRawDataset = {name:file.name, rawText};
     currentParsedDataset = parsed;
     currentNumericSummaries = summaries;
     renderOverview(parsed, summaries);
@@ -526,3 +528,6 @@ function buildHistogramBins(sortedValues, targetBins) {
     count: bin.count
   }));
 }
+
+
+window.cloudWorkspace={read(){if(!savedRawDataset)throw Error('Upload a dataset first');return {...savedRawDataset,selectedColumn:columnSelect.value}},async load(saved){await analyzeFile(new File([saved.rawText],saved.name));if(saved.selectedColumn){columnSelect.value=saved.selectedColumn;columnSelect.dispatchEvent(new Event('change',{bubbles:true}))}}};
