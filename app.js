@@ -14,6 +14,7 @@ const completionStatus = document.getElementById("completionStatus");
 
 let currentNumericSummaries = [];
 let currentParsedDataset = null;
+let savedRawDataset = null;
 
 datasetInput.addEventListener("change", handleFileSelection);
 columnSelect.addEventListener("change", handleColumnSelection);
@@ -79,6 +80,7 @@ async function analyzeFile(file) {
     const parsed = parseDelimitedText(rawText, file.name);
     const summaries = buildNumericSummaries(parsed.rows, parsed.headers);
 
+    savedRawDataset = {name:file.name, rawText};
     currentParsedDataset = parsed;
     currentNumericSummaries = summaries;
     renderOverview(parsed, summaries);
@@ -94,6 +96,7 @@ async function analyzeFile(file) {
       drawEmptyChart("This dataset does not contain numeric columns to visualize.");
     }
 
+    window.dispatchEvent(new CustomEvent("worksheet-change"));
     datasetStatus.textContent = `Loaded: ${file.name}`;
     completeAnalysisButton.disabled = false;
     completeAnalysisButton.textContent = "Complete Analysis";
@@ -323,7 +326,7 @@ function renderSummaryTable(summaries) {
 
   summaryTableBody.innerHTML = summaries.map((summary) => `
     <tr>
-      <td>${summary.name}</td>
+      <td>${escapeHtml(summary.name)}</td>
       <td>${summary.count}</td>
       <td>${formatNumber(summary.mean)}</td>
       <td>${formatNumber(summary.median)}</td>
@@ -334,6 +337,8 @@ function renderSummaryTable(summaries) {
   `).join("");
 }
 
+function escapeHtml(value) { return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
 function renderColumnSelect(summaries) {
   if (summaries.length === 0) {
     columnSelect.innerHTML = "<option>Select a numeric column</option>";
@@ -343,11 +348,12 @@ function renderColumnSelect(summaries) {
 
   columnSelect.disabled = false;
   columnSelect.innerHTML = summaries.map((summary) => `
-    <option value="${summary.name}">${summary.name}</option>
+    <option value="${escapeHtml(summary.name)}">${escapeHtml(summary.name)}</option>
   `).join("");
 }
 
 function handleColumnSelection(event) {
+  if (savedRawDataset) window.dispatchEvent(new CustomEvent("worksheet-change"));
   const selectedSummary = currentNumericSummaries.find((summary) => summary.name === event.target.value);
   if (selectedSummary) {
     renderDetailStats(selectedSummary);
@@ -526,3 +532,6 @@ function buildHistogramBins(sortedValues, targetBins) {
     count: bin.count
   }));
 }
+
+
+window.cloudWorkspace={read(){if(!savedRawDataset)throw Error('Upload a dataset first');return {...savedRawDataset,selectedColumn:columnSelect.value}},async load(saved){await analyzeFile(new File([saved.rawText],saved.name));if(saved.selectedColumn){columnSelect.value=saved.selectedColumn;columnSelect.dispatchEvent(new Event('change',{bubbles:true}))}}};

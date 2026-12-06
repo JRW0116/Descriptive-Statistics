@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {validateAnalysis} from '../netlify/functions/analyses.mjs';
+const good={name:'data.csv',rawText:'a,b\n1,2',selectedColumn:'a'};test('accepts a dataset',()=>assert.equal(validateAnalysis(good),true));test('rejects forged owner, invalid type, and oversized datasets',()=>{assert.equal(validateAnalysis({...good,owner_id:'other'}),false);assert.equal(validateAnalysis({...good,name:'data.html'}),false);assert.equal(validateAnalysis({...good,rawText:'a'.repeat(800001)}),false)});

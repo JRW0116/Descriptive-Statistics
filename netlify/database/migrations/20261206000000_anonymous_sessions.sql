@@ -1,0 +1,4 @@
+ALTER TABLE analyses ALTER COLUMN owner_id DROP NOT NULL;
+ALTER TABLE analyses ALTER COLUMN owner_email DROP NOT NULL;
+ALTER TABLE analyses ADD COLUMN session_key text UNIQUE;
+ALTER TABLE analyses ADD COLUMN revision bigint NOT NULL DEFAULT 0;

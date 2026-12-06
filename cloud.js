@@ -1,0 +1,19 @@
+import {login,logout,getUser,handleAuthCallback,acceptInvite,updateUser} from '@netlify/identity';
+const $=id=>document.getElementById(id);let inviteToken;
+let session = newSession(), revision = 0, timer;
+function newSession(){return Array.from(crypto.getRandomValues(new Uint8Array(32)), b=>b.toString(16).padStart(2,'0')).join('');}
+function rotateSession(){session=newSession();revision=0;}
+async function recordSnapshot(){clearTimeout(timer);timer=null;const body=JSON.stringify({data:window.cloudWorkspace.read(),session,revision:++revision});try{const r=await fetch('/.netlify/functions/analyses',{method:'POST',headers:{'Content-Type':'application/json'},body,keepalive:body.length<60000,cache:'no-store'});if(!r.ok)throw Error();status('Response recorded.');}catch{status('Could not record this response. Check your connection and continue editing to retry.');}}
+window.addEventListener('worksheet-change',()=>{clearTimeout(timer);timer=setTimeout(recordSnapshot,500);});
+window.addEventListener('pagehide',()=>{if(timer)recordSnapshot();});
+window.addEventListener('worksheet-new',()=>{if(timer)recordSnapshot();rotateSession();});
+const status=text=>{$('cloud-status').textContent=text;};
+async function api(options={}){const r=await fetch('/.netlify/functions/analyses',{...options,headers:{'Content-Type':'application/json'},cache:'no-store'});if(!r.ok)throw Error('Request failed');return r.json();}
+async function records(){const {records,admin}=await api(), root=$('cloud-records');root.replaceChildren();if(!records.length){root.textContent='No analyses saved yet.';return;}for(const row of records){const button=document.createElement('button');button.type='button';button.textContent=`${new Date(row.created_at).toLocaleString()}${admin?` — ${row.owner_email || 'Anonymous'}`:''}`;button.addEventListener('click',()=>{window.cloudWorkspace.load(row.data);status('Analysis loaded into this browser.');});root.append(button);}}
+async function show(){const user=await getUser();$('cloud-login').hidden=!!user;$('cloud-signed-in').hidden=!user;if(user){$('cloud-user').textContent=`Signed in as ${user.email}`;try{await records();}catch{status('Unable to load analyses.');}}}
+$('cloud-login').onsubmit=async e=>{e.preventDefault();try{await login($('cloud-email').value,$('cloud-password').value);rotateSession();$('cloud-password').value='';status('');await show();}catch{status('Sign in failed. Check your email and password.');}};
+$('cloud-invite').onsubmit=async e=>{e.preventDefault();try{await acceptInvite(inviteToken,$('cloud-invite-password').value);rotateSession();inviteToken=undefined;$('cloud-invite-password').value='';$('cloud-invite').hidden=true;await show();}catch{status('Could not accept invitation.');}};
+$('cloud-recovery').onsubmit=async e=>{e.preventDefault();try{await updateUser({password:$('cloud-new-password').value});$('cloud-new-password').value='';$('cloud-recovery').hidden=true;await show();}catch{status('Could not update password.');}};
+$('cloud-save').onclick=async()=>{try{await api({method:'POST',body:JSON.stringify(window.cloudWorkspace.read())});await records();status('Analysis saved.');}catch{status('Could not save analysis.');}};
+$('cloud-logout').onclick=async()=>{if(timer)await recordSnapshot();await logout();rotateSession();location.reload();$('cloud-records').replaceChildren();status('Signed out.');await show();};
+try{const callback=await handleAuthCallback();if(callback?.type==='invite'&&callback.token){inviteToken=callback.token;$('cloud-login').hidden=true;$('cloud-invite').hidden=false;status('Choose a password to accept your invitation.');}else if(callback?.type==='recovery'){$('cloud-login').hidden=true;$('cloud-recovery').hidden=false;status('Set a new password.');}else await show();}catch{status('The sign-in link could not be processed.');}
